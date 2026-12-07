@@ -7,9 +7,11 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.BrushItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BrushableBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Vector3f;
@@ -17,7 +19,6 @@ import org.joml.Vector3f;
 @Mod.EventBusSubscriber(modid = ArchaeologyMod.MODID, value = Dist.CLIENT)
 public class ClientEvents {
 
-    // 客户端：考古时在方块表面喷出尘土粒子（模拟原版考古动画）
     @SubscribeEvent
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
         Level level = event.getEntity().level();
@@ -29,7 +30,13 @@ public class ClientEvents {
         if (!state.isCollisionShapeFullBlock(level, pos)) return;
         if (state.getDestroySpeed(level, pos) < 0) return;
 
-        // 只负责粒子动画，不干预交互
+        // 可疑沙子保持原版
+        if (state.getBlock() instanceof BrushableBlock) return;
+
+        // 关键修复：让客户端把这次右键视为"成功"，
+        // 这样按住右键会像原版考古一样连续触发刷动
+        event.setUseItem(Event.Result.ALLOW);
+
         spawnBrushParticles(level, pos, event.getFace());
     }
 
