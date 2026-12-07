@@ -1,6 +1,7 @@
 package com.example.archaeologymod;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
@@ -14,8 +15,9 @@ import net.minecraftforge.common.loot.LootModifier;
 
 public class RemoveBlockDropModifier extends LootModifier {
 
-    public static final Codec<RemoveBlockDropModifier> CODEC =
-            LootModifier.codecStart(RemoveBlockDropModifier::new);
+    public static final Codec<RemoveBlockDropModifier> CODEC = RecordCodecBuilder.create(
+            instance -> codecStart(instance).apply(instance, RemoveBlockDropModifier::new)
+    );
 
     protected RemoveBlockDropModifier(LootItemCondition[] conditions) {
         super(conditions);
