@@ -242,7 +242,7 @@ public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (!(left.getItem() instanceof BrushItem)) return;
         if (!(right.getItem() instanceof EnchantedBookItem)) return;
 
-        Map<Enchantment, Integer> bookEnchants = EnchantedBookItem.getEnchantments(right);
+        Map<Enchantment, Integer> bookEnchants = EnchantmentHelper.getEnchantments(right);
         Integer bookLevel = bookEnchants.get(Enchantments.BLOCK_EFFICIENCY);
         if (bookLevel == null) return;
 
