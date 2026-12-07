@@ -11,6 +11,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BrushItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BrushableBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.event.TickEvent;
@@ -49,15 +51,26 @@ public class ModEvents {
     private static final float DECAY_PER_TICK = 0.5f;
 
     // ===== 需求①：破坏完整方块不掉本体（容器内容物照掉） =====
-    // 掉落物清空交给战利品修改器 RemoveBlockDropModifier；
-    // 破坏流程完全交给原版，粒子/音效自然和原版一致
     @SubscribeEvent
     public static void onBlockBreak(BlockEvent.BreakEvent event) {
         Player player = event.getPlayer();
         Level level = player.level();
         BlockPos pos = event.getPos();
+        BlockState state = event.getState();
 
         if (level.isClientSide()) return;
+        if (!state.isCollisionShapeFullBlock(level, pos)) return;
+
+        event.setCanceled(true);
+
+        // 移除方块（触发容器内容物掉落），不掉方块本体
+        level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+
+        // 手动播放一次破坏粒子和音效
+        level.levelEvent(2001, pos, Block.getId(state));
+
+        // 消耗工具耐久（和原版挖掘一致）
+        player.getMainHandItem().mineBlock(level, state, pos, player);
 
         String key = progressKey(level, pos);
         BRUSH_PROGRESS.remove(key);
