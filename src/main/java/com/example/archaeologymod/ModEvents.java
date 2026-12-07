@@ -11,7 +11,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BrushItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BrushableBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -65,9 +64,6 @@ public class ModEvents {
 
         // 移除方块（触发容器内容物掉落），不掉方块本体
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
-
-        // 手动播放一次破坏粒子和音效
-        level.levelEvent(2001, pos, Block.getId(state));
 
         // 消耗工具耐久（和原版挖掘一致）
         player.getMainHandItem().mineBlock(level, state, pos, player);
