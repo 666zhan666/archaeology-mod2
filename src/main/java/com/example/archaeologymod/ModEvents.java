@@ -79,42 +79,42 @@ public class ModEvents {
         LAST_ACTIVE.remove(key);
         FACE_MAP.remove(key);
     }
+
     // ===== 需求②：右键开始考古 =====
-@SubscribeEvent
-public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-    Player player = event.getEntity();
-    Level level = player.level();
-    BlockPos pos = event.getPos();
-    BlockState state = level.getBlockState(pos);
-    ItemStack stack = event.getItemStack();
+    @SubscribeEvent
+    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        Player player = event.getEntity();
+        Level level = player.level();
+        BlockPos pos = event.getPos();
+        BlockState state = level.getBlockState(pos);
+        ItemStack stack = event.getItemStack();
 
-    if (!(stack.getItem() instanceof BrushItem)) return;
-    if (level.isClientSide()) return;
-    if (!state.isCollisionShapeFullBlock(level, pos)) return;
-    if (state.getDestroySpeed(level, pos) < 0) return;
-    if (state.getBlock() instanceof BrushableBlock) return;
+        if (!(stack.getItem() instanceof BrushItem)) return;
+        if (level.isClientSide()) return;
+        if (!state.isCollisionShapeFullBlock(level, pos)) return;
+        if (state.getDestroySpeed(level, pos) < 0) return;
+        if (state.getBlock() instanceof BrushableBlock) return;
 
-    String key = progressKey(level, pos);
-    if (BRUSHED_POSITIONS.contains(key)) return;
+        String key = progressKey(level, pos);
+        if (BRUSHED_POSITIONS.contains(key)) return;
 
-    // 只有进度为 0（还没开始或已回退归零）时，才根据对准的面确定浮起面
-    if (!BRUSH_PROGRESS.containsKey(key)) {
-        FACE_MAP.put(key, event.getFace());
+        // 只有进度为 0（还没开始或已回退归零）时，才根据对准的面确定浮起面
+        if (!BRUSH_PROGRESS.containsKey(key)) {
+            FACE_MAP.put(key, event.getFace());
+        }
+
+        event.setCanceled(true);
+
+        // 让服务端玩家也进入"使用刷子"状态，这样按住右键能持续考古
+        player.startUsingItem(event.getHand());
+
+        // 记录玩家正在考古这个方块
+        ACTIVE_BRUSHING.put(player.getUUID(), pos);
+
+        // 首次刷动音效
+        level.playSound(null, pos, SoundEvents.BRUSH_GENERIC, SoundSource.BLOCKS, 1.0f, 1.0f);
     }
-
-    event.setCanceled(true);
-
-    // 让服务端玩家也进入"使用刷子"状态，这样按住右键能持续考古
-    player.startUsingItem(event.getHand());
-
-    // 记录玩家正在考古这个方块
-    ACTIVE_BRUSHING.put(player.getUUID(), pos);
-
-    // 首次刷动音效
-    level.playSound(null, pos, SoundEvents.BRUSH_GENERIC, SoundSource.BLOCKS, 1.0f, 1.0f);
-}
-
-// ===== 每个游戏刻：累积进度 + 松手后停留与沉回 =====
+    // ===== 每个游戏刻：累积进度 + 松手后停留与沉回 =====
 @SubscribeEvent
 public static void onServerTick(TickEvent.ServerTickEvent event) {
     if (event.phase != TickEvent.Phase.END) return;
@@ -212,28 +212,28 @@ public static void onServerTick(TickEvent.ServerTickEvent event) {
             BRUSH_PROGRESS.put(key, progress);
         }
     }
-            // 2. 松手后：停留一段时间，再慢慢沉回
-        Iterator<Map.Entry<String, Float>> decayIt = BRUSH_PROGRESS.entrySet().iterator();
-        while (decayIt.hasNext()) {
-            Map.Entry<String, Float> entry = decayIt.next();
-            String key = entry.getKey();
-            if (activeKeys.contains(key)) continue;  // 正在考古，不衰减
 
-            long lastActive = LAST_ACTIVE.getOrDefault(key, 0L);
-            if (now - lastActive < DECAY_DELAY_TICKS) continue;  // 停留阶段
+    // 2. 松手后：停留一段时间，再慢慢沉回
+    Iterator<Map.Entry<String, Float>> decayIt = BRUSH_PROGRESS.entrySet().iterator();
+    while (decayIt.hasNext()) {
+        Map.Entry<String, Float> entry = decayIt.next();
+        String key = entry.getKey();
+        if (activeKeys.contains(key)) continue;  // 正在考古，不衰减
 
-            float newProgress = entry.getValue() - DECAY_PER_TICK;
-            if (newProgress <= 0f) {
-                decayIt.remove();
-                LAST_ACTIVE.remove(key);
-                FACE_MAP.remove(key);
-            } else {
-                entry.setValue(newProgress);
-            }
+        long lastActive = LAST_ACTIVE.getOrDefault(key, 0L);
+        if (now - lastActive < DECAY_DELAY_TICKS) continue;  // 停留阶段
+
+        float newProgress = entry.getValue() - DECAY_PER_TICK;
+        if (newProgress <= 0f) {
+            decayIt.remove();
+            LAST_ACTIVE.remove(key);
+            FACE_MAP.remove(key);
+        } else {
+            entry.setValue(newProgress);
         }
     }
-
-    // ===== 需求④：效率附魔可以通过铁砧 + 附魔书附到刷子上 =====
+}
+        // ===== 需求④：效率附魔可以通过铁砧 + 附魔书附到刷子上 =====
     @SubscribeEvent
     public static void onAnvilUpdate(AnvilUpdateEvent event) {
         ItemStack left = event.getLeft();
