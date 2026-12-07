@@ -6,11 +6,11 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BrushItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.BrushableBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.event.TickEvent;
@@ -49,19 +49,15 @@ public class ModEvents {
     private static final float DECAY_PER_TICK = 0.5f;
 
     // ===== 需求①：破坏完整方块不掉本体（容器内容物照掉） =====
+    // 掉落物清空交给战利品修改器 RemoveBlockDropModifier；
+    // 破坏流程完全交给原版，粒子/音效自然和原版一致
     @SubscribeEvent
     public static void onBlockBreak(BlockEvent.BreakEvent event) {
         Player player = event.getPlayer();
         Level level = player.level();
         BlockPos pos = event.getPos();
-        BlockState state = event.getState();
 
         if (level.isClientSide()) return;
-        if (!state.isCollisionShapeFullBlock(level, pos)) return;
-
-        event.setCanceled(true);
-        level.destroyBlock(pos, false);
-        player.getMainHandItem().mineBlock(level, state, pos, player);
 
         String key = progressKey(level, pos);
         BRUSH_PROGRESS.remove(key);
@@ -167,12 +163,30 @@ public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (progress >= 24f) {
             BRUSH_PROGRESS.remove(key);
             LAST_ACTIVE.remove(key);
-            FACE_MAP.remove(key);
             BRUSHED_POSITIONS.add(key);
 
             ItemStack drop = new ItemStack(state.getBlock().asItem());
             if (!drop.isEmpty()) {
-                Block.popResource(level, pos, drop);
+                // 从浮起面生成掉落物，并朝玩家方向飞出
+                Direction face = FACE_MAP.getOrDefault(key, Direction.UP);
+                FACE_MAP.remove(key);
+
+                double sx = pos.getX() + 0.5 + face.getStepX() * 0.6;
+                double sy = pos.getY() + 0.5 + face.getStepY() * 0.6;
+                double sz = pos.getZ() + 0.5 + face.getStepZ() * 0.6;
+
+                ItemEntity itemEntity = new ItemEntity(level, sx, sy, sz, drop);
+
+                double dx = player.getX() - sx;
+                double dy = player.getEyeY() - sy;
+                double dz = player.getZ() - sz;
+                double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                if (len > 0.01) {
+                    double speed = 0.35;
+                    itemEntity.setDeltaMovement(dx / len * speed, dy / len * speed, dz / len * speed);
+                }
+
+                level.addFreshEntity(itemEntity);
             }
 
             stack.hurtAndBreak(1, player, p -> p.broadcastBreakEvent(p.getUsedItemHand()));
