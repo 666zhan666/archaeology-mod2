@@ -80,7 +80,7 @@ public class ModEvents {
 
         level.playSound(null, pos, SoundEvents.BRUSH_GENERIC, SoundSource.BLOCKS, 1.0f, 1.0f);
 
-        if (progress >= 4f) {
+        if (progress >= 24f) {
             BRUSH_PROGRESS.remove(key);
 
             ItemStack drop = new ItemStack(state.getBlock().asItem());
