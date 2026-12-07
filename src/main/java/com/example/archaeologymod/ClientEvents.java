@@ -3,6 +3,7 @@ package com.example.archaeologymod;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -18,6 +19,7 @@ import net.minecraft.world.level.block.BrushableBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -33,9 +35,15 @@ import java.util.Set;
 @Mod.EventBusSubscriber(modid = ArchaeologyMod.MODID, value = Dist.CLIENT)
 public class ClientEvents {
 
-    // 客户端本地的考古进度（用于渲染"物品浮起"动画）
     private static final Map<BlockPos, Float> CLIENT_PROGRESS = new HashMap<>();
     private static final Set<BlockPos> CLIENT_DONE = new HashSet<>();
+    private static final Map<BlockPos, Long> CLIENT_LAST_ACTIVE = new HashMap<>();
+
+    // 客户端当前正在考古的方块
+    private static BlockPos CLIENT_ACTIVE_POS = null;
+
+    private static final int DECAY_DELAY_TICKS = 20;
+    private static final float DECAY_PER_TICK = 0.5f;
 
     @SubscribeEvent
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
@@ -52,18 +60,69 @@ public class ClientEvents {
         event.setUseItem(Event.Result.ALLOW);
 
         if (!CLIENT_DONE.contains(pos)) {
-            float progress = CLIENT_PROGRESS.getOrDefault(pos, 0f) + brushSpeed(stack);
-            if (progress >= 24f) {
-                CLIENT_PROGRESS.remove(pos);
-                CLIENT_DONE.add(pos);
-            } else {
-                CLIENT_PROGRESS.put(pos, progress);
-            }
+            CLIENT_ACTIVE_POS = pos;
         }
 
         spawnBrushParticles(level, pos, event.getFace());
     }
+    // 客户端每 tick：累积进度 + 松手后停留与沉回
+@SubscribeEvent
+public static void onClientTick(TickEvent.ClientTickEvent event) {
+    if (event.phase != TickEvent.Phase.END) return;
+    Minecraft mc = Minecraft.getInstance();
+    LocalPlayer player = mc.player;
+    Level level = mc.level;
+    if (player == null || level == null) return;
 
+    long now = level.getGameTime();
+
+    boolean isBrushing = player.isUsingItem()
+            && player.getUseItem().getItem() instanceof BrushItem
+            && CLIENT_ACTIVE_POS != null;
+
+    if (isBrushing) {
+        BlockPos pos = CLIENT_ACTIVE_POS;
+        BlockState state = level.getBlockState(pos);
+        if (state.isAir()) {
+            CLIENT_PROGRESS.remove(pos);
+            CLIENT_ACTIVE_POS = null;
+        } else {
+            ItemStack stack = player.getUseItem();
+            float progress = CLIENT_PROGRESS.getOrDefault(pos, 0f) + 0.25f * brushSpeed(stack);
+            CLIENT_LAST_ACTIVE.put(pos, now);
+            if (progress >= 24f) {
+                CLIENT_PROGRESS.remove(pos);
+                CLIENT_LAST_ACTIVE.remove(pos);
+                CLIENT_DONE.add(pos);
+                CLIENT_ACTIVE_POS = null;
+            } else {
+                CLIENT_PROGRESS.put(pos, progress);
+            }
+        }
+    } else {
+        CLIENT_ACTIVE_POS = null;
+    }
+
+    // 松手后：停留一段时间，再慢慢沉回
+    Iterator<Map.Entry<BlockPos, Float>> it = CLIENT_PROGRESS.entrySet().iterator();
+    while (it.hasNext()) {
+        Map.Entry<BlockPos, Float> entry = it.next();
+        BlockPos pos = entry.getKey();
+        if (pos.equals(CLIENT_ACTIVE_POS)) continue;
+
+        long lastActive = CLIENT_LAST_ACTIVE.getOrDefault(pos, 0L);
+        if (now - lastActive < DECAY_DELAY_TICKS) continue;
+
+        float newProgress = entry.getValue() - DECAY_PER_TICK;
+        if (newProgress <= 0f) {
+            it.remove();
+            CLIENT_LAST_ACTIVE.remove(pos);
+        } else {
+            entry.setValue(newProgress);
+        }
+    }
+}
+        // 渲染"掉落物从方块表面慢慢浮起"
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
@@ -98,7 +157,7 @@ public class ClientEvents {
             int light = LevelRenderer.getLightColor(level, pos);
 
             pose.pushPose();
-                        pose.translate(x - camera.getPosition().x,
+            pose.translate(x - camera.getPosition().x,
                            y - camera.getPosition().y,
                            z - camera.getPosition().z);
 
