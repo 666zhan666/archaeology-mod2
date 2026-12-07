@@ -2,6 +2,8 @@ package com.example.archaeologymod;
 
 import com.mojang.serialization.Codec;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.BrushItem;
 import net.minecraft.world.item.CreativeModeTabs;
@@ -68,17 +70,39 @@ public class ArchaeologyMod {
             event.accept(new ItemStack(GOLDEN_BRUSH.get()));
         }
     }
-
-    // 新玩家首次进入世界时，背包里送一把原版刷子
+        // 新玩家首次进入世界时，背包里送一把原版刷子和一本指南书
     @SubscribeEvent
     public void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player
                 && !player.level().isClientSide()) {
             CompoundTag tag = player.getPersistentData();
+
             if (!tag.getBoolean("archaeologymod_got_starting_brush")) {
                 player.getInventory().add(new ItemStack(Items.BRUSH));
                 tag.putBoolean("archaeologymod_got_starting_brush", true);
             }
+
+            if (!tag.getBoolean("archaeologymod_got_guide_book")) {
+                player.getInventory().add(createGuideBook());
+                tag.putBoolean("archaeologymod_got_guide_book", true);
+            }
         }
+    }
+
+    // 创建一本写好的指南书
+    private ItemStack createGuideBook() {
+        ItemStack book = new ItemStack(Items.WRITTEN_BOOK);
+        CompoundTag tag = book.getOrCreateTag();
+        tag.putString("title", "考古指南");
+        tag.putString("author", "考古学家");
+
+        ListTag pages = new ListTag();
+        pages.add(StringTag.valueOf("欢迎游玩无限考古模组！\n\n所有完整方块被摧毁时将不会再掉落掉落物，你需要用刷子对完整方块长按右键进行考古，才能获取对应掉落物。"));
+        pages.add(StringTag.valueOf("铜、铁、金、钻石、下界合金制作的刷子各有不同的考古速度和耐久。\n\n你也可以使用铁砧给刷子附上效率附魔来提升考古速度。"));
+        pages.add(StringTag.valueOf("模组还增加了两种合成配方：\n\n你可以使用石头来合成圆石，以及使用深板岩来合成深板岩圆石。"));
+        tag.put("pages", pages);
+        tag.putBoolean("resolved", true);
+
+        return book;
     }
 }
