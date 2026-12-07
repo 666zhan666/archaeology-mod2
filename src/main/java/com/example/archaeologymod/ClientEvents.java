@@ -39,6 +39,9 @@ public class ClientEvents {
     private static final Set<BlockPos> CLIENT_DONE = new HashSet<>();
     private static final Map<BlockPos, Long> CLIENT_LAST_ACTIVE = new HashMap<>();
 
+    // 每个方块的浮起面
+    private static final Map<BlockPos, Direction> CLIENT_FACE_MAP = new HashMap<>();
+
     // 客户端当前正在考古的方块
     private static BlockPos CLIENT_ACTIVE_POS = null;
 
@@ -61,6 +64,10 @@ public class ClientEvents {
 
         if (!CLIENT_DONE.contains(pos)) {
             CLIENT_ACTIVE_POS = pos;
+            // 只有进度为 0 时才确定浮起面
+            if (!CLIENT_PROGRESS.containsKey(pos)) {
+                CLIENT_FACE_MAP.put(pos, event.getFace());
+            }
         }
 
         spawnBrushParticles(level, pos, event.getFace());
@@ -93,6 +100,7 @@ public static void onClientTick(TickEvent.ClientTickEvent event) {
             if (progress >= 24f) {
                 CLIENT_PROGRESS.remove(pos);
                 CLIENT_LAST_ACTIVE.remove(pos);
+                CLIENT_FACE_MAP.remove(pos);
                 CLIENT_DONE.add(pos);
                 CLIENT_ACTIVE_POS = null;
             } else {
@@ -117,6 +125,7 @@ public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (newProgress <= 0f) {
             it.remove();
             CLIENT_LAST_ACTIVE.remove(pos);
+            CLIENT_FACE_MAP.remove(pos);
         } else {
             entry.setValue(newProgress);
         }
@@ -150,11 +159,16 @@ public static void onClientTick(TickEvent.ClientTickEvent event) {
 
             float reveal = entry.getValue() / 24f;
 
-            double x = pos.getX() + 0.5;
-            double y = pos.getY() + 0.5 + reveal * 0.65;
-            double z = pos.getZ() + 0.5;
+            // 根据浮起面计算物品位置
+            Direction face = CLIENT_FACE_MAP.get(pos);
+            if (face == null) face = Direction.UP;
 
-            int light = LevelRenderer.getLightColor(level, pos);
+            double x = pos.getX() + 0.5 + face.getStepX() * reveal * 0.65;
+            double y = pos.getY() + 0.5 + face.getStepY() * reveal * 0.65;
+            double z = pos.getZ() + 0.5 + face.getStepZ() * reveal * 0.65;
+
+            // 用浮起面外侧的光照（方块内部光照为 0，会导致纯黑）
+            int light = LevelRenderer.getLightColor(level, pos.relative(face));
 
             pose.pushPose();
             pose.translate(x - camera.getPosition().x,
