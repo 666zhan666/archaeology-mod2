@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    { "item": "minecraft:deepslate" }
+  ],
+  "result": { "item": "minecraft:cobbled_deepslate" }
+}
