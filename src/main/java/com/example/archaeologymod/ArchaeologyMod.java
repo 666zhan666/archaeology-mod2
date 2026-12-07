@@ -1,6 +1,5 @@
 package com.example.archaeologymod;
 
-import com.mojang.serialization.Codec;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -11,7 +10,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.common.loot.IGlobalLootModifier;
 import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -29,18 +27,6 @@ public class ArchaeologyMod {
 
     public static final DeferredRegister<Item> ITEMS =
             DeferredRegister.create(ForgeRegistries.ITEMS, MODID);
-
-    // 战利品修改器注册
-    public static final DeferredRegister<Codec<? extends IGlobalLootModifier>> GLM =
-            DeferredRegister.create(ForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS, MODID);
-
-    // 清空完整方块的掉落物
-    public static final RegistryObject<Codec<RemoveBlockDropModifier>> REMOVE_BLOCK_DROP =
-            GLM.register("remove_block_drop", () -> RemoveBlockDropModifier.CODEC);
-
-    // 可疑沙子/沙砾考古掉随机物品
-    public static final RegistryObject<Codec<RandomItemLootModifier>> RANDOM_ITEM =
-            GLM.register("random_item", () -> RandomItemLootModifier.CODEC);
     // 四种新刷子（原版耐久 64）
 public static final RegistryObject<Item> IRON_BRUSH =
         ITEMS.register("iron_brush",
@@ -61,7 +47,6 @@ public static final RegistryObject<Item> GOLDEN_BRUSH =
 public ArchaeologyMod() {
     IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
     ITEMS.register(modEventBus);
-    GLM.register(modEventBus);
     modEventBus.addListener(this::addToCreativeTab);
     MinecraftForge.EVENT_BUS.register(this);
 }
