@@ -9,6 +9,7 @@ import net.minecraft.world.item.BrushItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.BrushableBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
@@ -40,14 +41,10 @@ public class ModEvents {
         if (level.isClientSide()) return;
         if (!state.isCollisionShapeFullBlock(level, pos)) return;
 
-        // 取消原版破坏（原版会掉方块本体），改成手动破坏（不掉本体）
         event.setCanceled(true);
         level.destroyBlock(pos, false);
-
-        // 手动消耗工具耐久，保持和原版挖掘一致
         player.getMainHandItem().mineBlock(level, state, pos, player);
 
-        // 方块被破坏后，清掉这个位置的考古进度和已考古标记
         String key = progressKey(level, pos);
         BRUSH_PROGRESS.remove(key);
         BRUSHED_POSITIONS.remove(key);
@@ -67,12 +64,14 @@ public class ModEvents {
         if (!state.isCollisionShapeFullBlock(level, pos)) return;
         if (state.getDestroySpeed(level, pos) < 0) return;
 
+        // 可疑沙子/沙砾保持原版考古，不接管
+        if (state.getBlock() instanceof BrushableBlock) return;
+
         String key = progressKey(level, pos);
 
         // 已考古过的方块：不再掉东西，也不干扰正常交互
         if (BRUSHED_POSITIONS.contains(key)) return;
 
-        // 取消原版右键（防止考古时打开容器等）
         event.setCanceled(true);
 
         Direction face = event.getFace();
@@ -84,16 +83,13 @@ public class ModEvents {
         if (progress >= 4f) {
             BRUSH_PROGRESS.remove(key);
 
-            // 掉出方块本体（方块保留，不消失）
             ItemStack drop = new ItemStack(state.getBlock().asItem());
             if (!drop.isEmpty()) {
                 Block.popResource(level, pos, drop);
             }
 
-            // 标记：这个方块已经考古过，不能再掉
             BRUSHED_POSITIONS.add(key);
 
-            // 消耗刷子 1 点耐久
             stack.hurtAndBreak(1, player, p -> p.broadcastBreakEvent(p.getUsedItemHand()));
         } else {
             BRUSH_PROGRESS.put(key, progress);
