@@ -1,8 +1,12 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "minecraft:crafting_shaped",
   "category": "building",
-  "ingredients": [
-    { "item": "minecraft:stone" }
+  "pattern": [
+    "S",
+    "S"
   ],
-  "result": { "item": "minecraft:cobblestone" }
+  "key": {
+    "S": { "item": "minecraft:stone" }
+  },
+  "result": { "item": "minecraft:cobblestone", "count": 2 }
 }
