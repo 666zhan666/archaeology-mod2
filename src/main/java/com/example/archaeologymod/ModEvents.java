@@ -1,7 +1,8 @@
 package com.example.archaeologymod;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
@@ -11,6 +12,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.BrushableBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -18,17 +20,29 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 @Mod.EventBusSubscriber(modid = ArchaeologyMod.MODID)
 public class ModEvents {
 
-    // 考古进度（键：维度|坐标，值：当前进度，满 4 完成）
+    // 考古进度（键：维度|坐标，值：当前进度，满 24 完成）
     private static final Map<String, Float> BRUSH_PROGRESS = new HashMap<>();
 
     // 已经考古过、掉过掉落物的方块位置
     private static final Set<String> BRUSHED_POSITIONS = new HashSet<>();
+
+    // 正在考古的玩家：玩家 UUID -> 目标方块位置
+    private static final Map<UUID, BlockPos> ACTIVE_BRUSHING = new HashMap<>();
+
+    // 每个方块最后一次被刷的时间（用于松手后的停留与沉回）
+    private static final Map<String, Long> LAST_ACTIVE = new HashMap<>();
+
+    // 松手后停留 1 秒，再以每 tick 0.5 的速度沉回
+    private static final int DECAY_DELAY_TICKS = 20;
+    private static final float DECAY_PER_TICK = 0.5f;
 
     // ===== 需求①：破坏完整方块不掉本体（容器内容物照掉） =====
     @SubscribeEvent
@@ -48,51 +62,132 @@ public class ModEvents {
         String key = progressKey(level, pos);
         BRUSH_PROGRESS.remove(key);
         BRUSHED_POSITIONS.remove(key);
+        LAST_ACTIVE.remove(key);
+    }
+    // ===== 需求②：右键开始考古 =====
+@SubscribeEvent
+public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+    Player player = event.getEntity();
+    Level level = player.level();
+    BlockPos pos = event.getPos();
+    BlockState state = level.getBlockState(pos);
+    ItemStack stack = event.getItemStack();
+
+    if (!(stack.getItem() instanceof BrushItem)) return;
+    if (level.isClientSide()) return;
+    if (!state.isCollisionShapeFullBlock(level, pos)) return;
+    if (state.getDestroySpeed(level, pos) < 0) return;
+    if (state.getBlock() instanceof BrushableBlock) return;
+
+    String key = progressKey(level, pos);
+    if (BRUSHED_POSITIONS.contains(key)) return;
+
+    event.setCanceled(true);
+
+    // 让服务端玩家也进入"使用刷子"状态，这样按住右键能持续考古
+    player.startUsingItem(event.getHand());
+
+    // 记录玩家正在考古这个方块
+    ACTIVE_BRUSHING.put(player.getUUID(), pos);
+
+    // 首次刷动音效
+    level.playSound(null, pos, SoundEvents.BRUSH_GENERIC, SoundSource.BLOCKS, 1.0f, 1.0f);
+}
+
+// ===== 每个游戏刻：累积进度 + 松手后停留与沉回 =====
+@SubscribeEvent
+public static void onServerTick(TickEvent.ServerTickEvent event) {
+    if (event.phase != TickEvent.Phase.END) return;
+    MinecraftServer server = event.getServer();
+    if (server == null) return;
+
+    long now = server.overworld().getGameTime();
+
+    // 正在被考古的方块 key 集合
+    Set<String> activeKeys = new HashSet<>();
+    for (Map.Entry<UUID, BlockPos> e : ACTIVE_BRUSHING.entrySet()) {
+        ServerPlayer sp = server.getPlayerList().getPlayer(e.getKey());
+        if (sp != null) {
+            activeKeys.add(progressKey(sp.level(), e.getValue()));
+        }
     }
 
-    // ===== 需求②：刷子可考古任意完整方块（方块保留，每方块只掉一次） =====
-    @SubscribeEvent
-    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-        Player player = event.getEntity();
+    // 1. 累积正在考古的玩家进度
+    Iterator<Map.Entry<UUID, BlockPos>> it = ACTIVE_BRUSHING.entrySet().iterator();
+    while (it.hasNext()) {
+        Map.Entry<UUID, BlockPos> entry = it.next();
+        ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+        BlockPos pos = entry.getValue();
+
+        if (player == null) {
+            it.remove();
+            continue;
+        }
+        // 松开右键：停止累积（进度保留，稍后沉回）
+        if (!player.isUsingItem()) {
+            it.remove();
+            continue;
+        }
+
+        ItemStack stack = player.getUseItem();
+        if (!(stack.getItem() instanceof BrushItem)) {
+            it.remove();
+            continue;
+        }
+
         Level level = player.level();
-        BlockPos pos = event.getPos();
         BlockState state = level.getBlockState(pos);
-        ItemStack stack = event.getItemStack();
 
-        if (!(stack.getItem() instanceof BrushItem)) return;
-        if (level.isClientSide()) return;
-        if (!state.isCollisionShapeFullBlock(level, pos)) return;
-        if (state.getDestroySpeed(level, pos) < 0) return;
-
-        // 可疑沙子/沙砾保持原版考古，不接管
-        if (state.getBlock() instanceof BrushableBlock) return;
+        if (state.isAir() || !state.isCollisionShapeFullBlock(level, pos)
+                || state.getBlock() instanceof BrushableBlock
+                || BRUSHED_POSITIONS.contains(progressKey(level, pos))) {
+            it.remove();
+            continue;
+        }
 
         String key = progressKey(level, pos);
 
-        // 已考古过的方块：不再掉东西，也不干扰正常交互
-        if (BRUSHED_POSITIONS.contains(key)) return;
+        float progress = BRUSH_PROGRESS.getOrDefault(key, 0f) + 0.25f * brushSpeed(stack);
+        LAST_ACTIVE.put(key, now);
 
-        event.setCanceled(true);
-
-        Direction face = event.getFace();
-        float gain = brushSpeed(stack);
-        float progress = BRUSH_PROGRESS.getOrDefault(key, 0f) + gain;
-
-        level.playSound(null, pos, SoundEvents.BRUSH_GENERIC, SoundSource.BLOCKS, 1.0f, 1.0f);
+        if (level.getGameTime() % 10 == 0) {
+            level.playSound(null, pos, SoundEvents.BRUSH_GENERIC, SoundSource.BLOCKS, 1.0f, 1.0f);
+        }
 
         if (progress >= 24f) {
             BRUSH_PROGRESS.remove(key);
+            LAST_ACTIVE.remove(key);
+            BRUSHED_POSITIONS.add(key);
 
             ItemStack drop = new ItemStack(state.getBlock().asItem());
             if (!drop.isEmpty()) {
                 Block.popResource(level, pos, drop);
             }
 
-            BRUSHED_POSITIONS.add(key);
-
             stack.hurtAndBreak(1, player, p -> p.broadcastBreakEvent(p.getUsedItemHand()));
+
+            it.remove();
         } else {
             BRUSH_PROGRESS.put(key, progress);
+        }
+    }
+            // 2. 松手后：停留一段时间，再慢慢沉回
+        Iterator<Map.Entry<String, Float>> decayIt = BRUSH_PROGRESS.entrySet().iterator();
+        while (decayIt.hasNext()) {
+            Map.Entry<String, Float> entry = decayIt.next();
+            String key = entry.getKey();
+            if (activeKeys.contains(key)) continue;  // 正在考古，不衰减
+
+            long lastActive = LAST_ACTIVE.getOrDefault(key, 0L);
+            if (now - lastActive < DECAY_DELAY_TICKS) continue;  // 停留阶段
+
+            float newProgress = entry.getValue() - DECAY_PER_TICK;
+            if (newProgress <= 0f) {
+                decayIt.remove();
+                LAST_ACTIVE.remove(key);
+            } else {
+                entry.setValue(newProgress);
+            }
         }
     }
 
