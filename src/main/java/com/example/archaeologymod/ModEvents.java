@@ -38,10 +38,14 @@ public class ModEvents {
         BlockState state = event.getState();
 
         if (level.isClientSide()) return;
+        if (!state.isCollisionShapeFullBlock(level, pos)) return;
 
-        if (state.isCollisionShapeFullBlock(level, pos)) {
-            event.getDrops().clear();
-        }
+        // 取消原版破坏（原版会掉方块本体），改成手动破坏（不掉本体）
+        event.setCanceled(true);
+        level.destroyBlock(pos, false);
+
+        // 手动消耗工具耐久，保持和原版挖掘一致
+        player.getMainHandItem().mineBlock(level, state, pos, player);
 
         // 方块被破坏后，清掉这个位置的考古进度和已考古标记
         String key = progressKey(level, pos);
