@@ -14,6 +14,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.BrushItem;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BrushableBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -95,7 +96,9 @@ public static void onClientTick(TickEvent.ClientTickEvent event) {
             CLIENT_ACTIVE_POS = null;
         } else {
             ItemStack stack = player.getUseItem();
-            float progress = CLIENT_PROGRESS.getOrDefault(pos, 0f) + 0.25f * brushSpeed(stack);
+            float progress = CLIENT_PROGRESS.getOrDefault(pos, 0f)
+        + 0.25f * brushSpeed(stack)
+        * (1f + 0.2f * stack.getEnchantmentLevel(Enchantments.BLOCK_EFFICIENCY));
             CLIENT_LAST_ACTIVE.put(pos, now);
             if (progress >= 24f) {
                 CLIENT_PROGRESS.remove(pos);
