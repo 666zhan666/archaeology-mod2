@@ -49,10 +49,8 @@ public class ClientEvents {
         if (state.getDestroySpeed(level, pos) < 0) return;
         if (state.getBlock() instanceof BrushableBlock) return;
 
-        // 让按住右键像原版考古一样连续触发（也顺带激活了刷子挥动动画）
         event.setUseItem(Event.Result.ALLOW);
 
-        // 本地维护进度，驱动浮起动画
         if (!CLIENT_DONE.contains(pos)) {
             float progress = CLIENT_PROGRESS.getOrDefault(pos, 0f) + brushSpeed(stack);
             if (progress >= 24f) {
@@ -66,7 +64,6 @@ public class ClientEvents {
         spawnBrushParticles(level, pos, event.getFace());
     }
 
-    // 渲染"掉落物从方块表面慢慢浮起"的动画
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
@@ -92,21 +89,19 @@ public class ClientEvents {
             ItemStack item = new ItemStack(state.getBlock().asItem());
             if (item.isEmpty()) continue;
 
-            // 0 → 1：物品从方块内部慢慢浮出表面
             float reveal = entry.getValue() / 24f;
 
             double x = pos.getX() + 0.5;
-            double y = pos.getY() + 0.5 + reveal * 0.65; // 从方块中心升到顶部上方
+            double y = pos.getY() + 0.5 + reveal * 0.65;
             double z = pos.getZ() + 0.5;
 
             int light = LevelRenderer.getLightColor(level, pos);
 
             pose.pushPose();
-            pose.translate(x - camera.getPosition().x,
+                        pose.translate(x - camera.getPosition().x,
                            y - camera.getPosition().y,
                            z - camera.getPosition().z);
 
-            // 固定大小、固定朝向，像原版一样从方块里露出来
             pose.scale(0.5f, 0.5f, 0.5f);
 
             mc.getItemRenderer().renderStatic(item, ItemDisplayContext.FIXED,
@@ -128,4 +123,22 @@ public class ClientEvents {
     private static void spawnBrushParticles(Level level, BlockPos pos, Direction face) {
         RandomSource random = level.random;
         DustParticleOptions dust = new DustParticleOptions(
-     
+                new Vector3f(0.76f, 0.66f, 0.48f), 1.0f);
+
+        for (int i = 0; i < 12; i++) {
+            double ox = face.getStepX();
+            double oy = face.getStepY();
+            double oz = face.getStepZ();
+
+            double x = pos.getX() + 0.5 + ox * 0.6 + (random.nextDouble() - 0.5) * 0.9;
+            double y = pos.getY() + 0.5 + oy * 0.6 + (random.nextDouble() - 0.5) * 0.9;
+            double z = pos.getZ() + 0.5 + oz * 0.6 + (random.nextDouble() - 0.5) * 0.9;
+
+            double vx = ox * 0.2 + (random.nextDouble() - 0.5) * 0.1;
+            double vy = oy * 0.2 + random.nextDouble() * 0.1;
+            double vz = oz * 0.2 + (random.nextDouble() - 0.5) * 0.1;
+
+            level.addParticle(dust, x, y, z, vx, vy, vz);
+        }
+    }
+}
