@@ -1,5 +1,6 @@
 package com.example.archaeologymod;
 
+import com.mojang.serialization.Codec;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.BrushItem;
@@ -8,6 +9,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.loot.IGlobalLootModifier;
 import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -25,6 +27,13 @@ public class ArchaeologyMod {
 
     public static final DeferredRegister<Item> ITEMS =
             DeferredRegister.create(ForgeRegistries.ITEMS, MODID);
+
+    // 战利品修改器注册（用于清空完整方块的掉落物）
+    public static final DeferredRegister<Codec<? extends IGlobalLootModifier>> GLM =
+            DeferredRegister.create(ForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS, MODID);
+
+    public static final RegistryObject<Codec<RemoveBlockDropModifier>> REMOVE_BLOCK_DROP =
+            GLM.register("remove_block_drop", () -> RemoveBlockDropModifier.CODEC);
 
     // 四种新刷子（原版耐久 64）
     public static final RegistryObject<Item> IRON_BRUSH =
@@ -46,6 +55,7 @@ public class ArchaeologyMod {
     public ArchaeologyMod() {
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
         ITEMS.register(modEventBus);
+        GLM.register(modEventBus);
         modEventBus.addListener(this::addToCreativeTab);
         MinecraftForge.EVENT_BUS.register(this);
     }
