@@ -5,9 +5,9 @@ license="MIT"
 [[mods]]
 modId="archaeologymod"
 version="1.0.0"
-displayName="Archaeology Mod"
+displayName="Infinite Archaeology"
 authors="You"
-description='''A simple archaeology mod.'''
+description='''An annoying archaeology mod.'''
 
 [[dependencies.archaeologymod]]
 modId="forge"
