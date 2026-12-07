@@ -9,11 +9,16 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BrushItem;
+import net.minecraft.world.item.EnchantedBookItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BrushableBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.event.AnvilUpdateEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
@@ -162,7 +167,9 @@ public static void onServerTick(TickEvent.ServerTickEvent event) {
 
         String key = progressKey(level, pos);
 
-        float progress = BRUSH_PROGRESS.getOrDefault(key, 0f) + 0.25f * brushSpeed(stack);
+        float progress = BRUSH_PROGRESS.getOrDefault(key, 0f)
+                + 0.25f * brushSpeed(stack)
+                * (1f + 0.2f * stack.getEnchantmentLevel(Enchantments.BLOCK_EFFICIENCY));
         LAST_ACTIVE.put(key, now);
 
         if (level.getGameTime() % 10 == 0) {
@@ -224,6 +231,39 @@ public static void onServerTick(TickEvent.ServerTickEvent event) {
                 entry.setValue(newProgress);
             }
         }
+    }
+
+    // ===== 需求④：效率附魔可以通过铁砧 + 附魔书附到刷子上 =====
+    @SubscribeEvent
+    public static void onAnvilUpdate(AnvilUpdateEvent event) {
+        ItemStack left = event.getLeft();
+        ItemStack right = event.getRight();
+
+        if (!(left.getItem() instanceof BrushItem)) return;
+        if (!(right.getItem() instanceof EnchantedBookItem)) return;
+
+        Map<Enchantment, Integer> bookEnchants = EnchantedBookItem.getEnchantments(right);
+        Integer bookLevel = bookEnchants.get(Enchantments.BLOCK_EFFICIENCY);
+        if (bookLevel == null) return;
+
+        int currentLevel = left.getEnchantmentLevel(Enchantments.BLOCK_EFFICIENCY);
+        int newLevel;
+        if (bookLevel > currentLevel) {
+            newLevel = bookLevel;
+        } else if (bookLevel == currentLevel && currentLevel < Enchantments.BLOCK_EFFICIENCY.getMaxLevel()) {
+            newLevel = currentLevel + 1;
+        } else {
+            return;
+        }
+
+        ItemStack output = event.getOutput().isEmpty() ? left.copy() : event.getOutput().copy();
+        Map<Enchantment, Integer> enchants = new HashMap<>(EnchantmentHelper.getEnchantments(output));
+        enchants.put(Enchantments.BLOCK_EFFICIENCY, newLevel);
+        EnchantmentHelper.setEnchantments(enchants, output);
+
+        event.setOutput(output);
+        event.setCost(Math.max(event.getCost(), newLevel * 2));
+        event.setMaterialCost(1);
     }
 
     private static float brushSpeed(ItemStack stack) {
