@@ -104,7 +104,6 @@ private void addToCreativeTab(BuildCreativeModeTabContentsEvent event) {
         pages.add(StringTag.valueOf("欢迎游玩无限考古模组！\n\n所有完整方块被摧毁时将不会再掉落掉落物，你需要用刷子对完整方块长按右键进行考古，才能获取对应掉落物。"));
         pages.add(StringTag.valueOf("铜、铁、金、钻石、下界合金制作的刷子各有不同的考古速度和耐久。\n\n你也可以使用铁砧给刷子附上效率附魔来提升考古速度。"));
         pages.add(StringTag.valueOf("模组还增加了两种合成配方，你现在可以用两个石头竖着放在一起来合成圆石，以及用两个深板岩竖着放在一起来合成深板岩圆石。"));
-        pages.add(StringTag.valueOf("此外，对可疑的沙子或可疑的沙砾进行考古，有可能扫出整个游戏中存在的任何物品，祝你好运！"));
         tag.put("pages", pages);
         tag.putBoolean("resolved", true);
 
