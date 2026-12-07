@@ -15,7 +15,6 @@ import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -41,7 +40,7 @@ public class ModEvents {
         if (level.isClientSide()) return;
 
         if (state.isCollisionShapeFullBlock(level, pos)) {
-            event.setDrops(Collections.emptyList());
+            event.getDrops().clear();
         }
 
         // 方块被破坏后，清掉这个位置的考古进度和已考古标记
@@ -66,7 +65,7 @@ public class ModEvents {
 
         String key = progressKey(level, pos);
 
-        // 已考古过的方块：不再掉东西，也不干扰正常交互（比如可以打开箱子）
+        // 已考古过的方块：不再掉东西，也不干扰正常交互
         if (BRUSHED_POSITIONS.contains(key)) return;
 
         // 取消原版右键（防止考古时打开容器等）
