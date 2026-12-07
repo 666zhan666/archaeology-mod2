@@ -1,3 +1,6 @@
 {
-  "parent": "minecraft:item/brush"
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "archaeologymod:item/netherite_brush"
+  }
 }
