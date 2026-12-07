@@ -1,6 +1,7 @@
 package com.example.archaeologymod;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -40,6 +41,9 @@ public class ModEvents {
     // 每个方块最后一次被刷的时间（用于松手后的停留与沉回）
     private static final Map<String, Long> LAST_ACTIVE = new HashMap<>();
 
+    // 每个方块的浮起面（掉落物从哪个面浮出来）
+    private static final Map<String, Direction> FACE_MAP = new HashMap<>();
+
     // 松手后停留 1 秒，再以每 tick 0.5 的速度沉回
     private static final int DECAY_DELAY_TICKS = 20;
     private static final float DECAY_PER_TICK = 0.5f;
@@ -63,6 +67,7 @@ public class ModEvents {
         BRUSH_PROGRESS.remove(key);
         BRUSHED_POSITIONS.remove(key);
         LAST_ACTIVE.remove(key);
+        FACE_MAP.remove(key);
     }
     // ===== 需求②：右键开始考古 =====
 @SubscribeEvent
@@ -81,6 +86,11 @@ public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) 
 
     String key = progressKey(level, pos);
     if (BRUSHED_POSITIONS.contains(key)) return;
+
+    // 只有进度为 0（还没开始或已回退归零）时，才根据对准的面确定浮起面
+    if (!BRUSH_PROGRESS.containsKey(key)) {
+        FACE_MAP.put(key, event.getFace());
+    }
 
     event.setCanceled(true);
 
@@ -157,6 +167,7 @@ public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (progress >= 24f) {
             BRUSH_PROGRESS.remove(key);
             LAST_ACTIVE.remove(key);
+            FACE_MAP.remove(key);
             BRUSHED_POSITIONS.add(key);
 
             ItemStack drop = new ItemStack(state.getBlock().asItem());
@@ -185,6 +196,7 @@ public static void onServerTick(TickEvent.ServerTickEvent event) {
             if (newProgress <= 0f) {
                 decayIt.remove();
                 LAST_ACTIVE.remove(key);
+                FACE_MAP.remove(key);
             } else {
                 entry.setValue(newProgress);
             }
